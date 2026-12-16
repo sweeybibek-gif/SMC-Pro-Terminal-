@@ -759,7 +759,7 @@
       },
       {
         symbol: 'XAUUSD', name: 'Gold Spot / US Dollar', market: 'XAUUSD', currency: '$', decimals: 2, refDate: 'Dec 16, 2026',
-        ltp: 3686.06, prevClose: 3688.90, open: 3683.31, high: 3739.89, low: 3641.31, volPct: 0.0045, biasSeed: 1,
+        ltp: 3653.61, prevClose: 3703.00, open: 3703.00, high: 3710.85, low: 3648.33, volPct: 0.0045, biasSeed: 1,
         verifiedDaily: XAUUSD_VERIFIED_DAILY, knownSR: { s1: 3632.50, r1: 3695.00 },
         funda: null
       }
@@ -1964,6 +1964,7 @@ Channels: ${channels} | Auto Trade: DISABLED`;
     function tickLivePrices() {
       if (!state.liveRunning) return;
       INSTRUMENTS.forEach(inst => {
+        if (inst.symbol === 'XAUUSD' && inst.liveConnected) return;
         const move = (Math.random() - 0.495) * inst.ltp * inst.volPct * 0.28;
         inst.ltp = +(inst.ltp + move).toFixed(inst.decimals);
         ['M5', 'M15', 'H1', 'H4', 'D1'].forEach(tf => {
@@ -1980,8 +1981,49 @@ Channels: ${channels} | Auto Trade: DISABLED`;
       renderSelectedDashboard();
     }
 
+    async function fetchLiveXauusdSpot() {
+      try {
+        const res = await fetch('https://api.gold-api.com/price/XAU', { cache: 'no-store' });
+        if (!res.ok) return;
+        const json = await res.json();
+        const livePrice = parseFloat(json && json.price);
+        if (!isNaN(livePrice) && livePrice > 1000) {
+          const xau = INSTRUMENTS.find(i => i.symbol === 'XAUUSD');
+          if (xau) {
+            const delta = livePrice - xau.ltp;
+            xau.ltp = +livePrice.toFixed(2);
+            xau.refDate = 'Live Spot (Gold-API)';
+            xau.liveConnected = true;
+            ['M5', 'M15', 'H1', 'H4', 'D1'].forEach(tf => {
+              const arr = state.seriesMap['XAUUSD'][tf];
+              if (arr && arr.length) {
+                if (Math.abs(delta) > 5) {
+                  // Re-anchor recent bars smoothly to real live spot price
+                  arr.forEach(b => {
+                    b.o = +(b.o + delta).toFixed(2);
+                    b.h = +(b.h + delta).toFixed(2);
+                    b.l = +(b.l + delta).toFixed(2);
+                    b.c = +(b.c + delta).toFixed(2);
+                  });
+                } else {
+                  const last = arr[arr.length - 1];
+                  last.c = xau.ltp;
+                  if (xau.ltp > last.h) last.h = xau.ltp;
+                  if (xau.ltp < last.l) last.l = xau.ltp;
+                }
+              }
+            });
+            renderWatchlist();
+            renderSelectedDashboard();
+          }
+        }
+      } catch (e) {}
+    }
+
     function startLiveLoop() {
       if (state.liveTimer) clearInterval(state.liveTimer);
+      fetchLiveXauusdSpot();
+      setInterval(fetchLiveXauusdSpot, 30000);
       state.liveTimer = setInterval(tickLivePrices, 3200);
     }
 
