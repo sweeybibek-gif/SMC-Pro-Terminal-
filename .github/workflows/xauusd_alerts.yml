@@ -1,0 +1,26 @@
+name: XAUUSD 24x7 Technical Telegram Alerts
+
+on:
+  schedule:
+    # Runs every 10 minutes Mon-Fri (24x7 Gold market coverage)
+    - cron: "*/10 * * * 1-5"
+  workflow_dispatch:
+
+jobs:
+  xauusd-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID_1: ${{ secrets.TELEGRAM_CHAT_ID_1 }}
+          TELEGRAM_CHAT_ID_2: ${{ secrets.TELEGRAM_CHAT_ID_2 }}
+          TELEGRAM_ENABLED: "true"
+          MIN_CONFLUENCE: "72"
+          RR_RATIO: "2"
+          TRADING_STYLE: "INTRADAY"
+        run: python xauusd_bot.py
